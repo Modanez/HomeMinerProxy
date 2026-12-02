@@ -347,7 +347,11 @@ test('SOLO Group (endereço.worker#grupo): o grupo vai para a pool e o nome do w
     env: { ...process.env, PROXY_ROUTES: JSON.stringify([{ listen, host: '127.0.0.1', port: poolPort, label: 'bitronics ASIC' }]), PROXY_STATS_PORT: String(statsPort), DATA_DIR: dir },
     stdio: 'ignore',
   });
-  t.after(() => { proxy.kill(); pool.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    const gone = proxy.exitCode != null ? null : new Promise((r) => proxy.once('exit', r));
+    proxy.kill(); pool.close(); await gone;
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
   await waitFor(() => getJson(`http://127.0.0.1:${statsPort}/stats`));
   const a = await mine(listen, 'bc1qteste.bitaxe1#firstblock');
   t.after(() => a.sock.destroy());
@@ -393,7 +397,11 @@ test('subscribe sem User-Agent (cpuminer): o proxy se apresenta como HomeMinerPr
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-'));
   const proxy = spawn(process.execPath, [path.join(__dirname, '../src/proxy.js')], {
     env: { ...process.env, PROXY_ROUTES: JSON.stringify([{ listen, host: '127.0.0.1', port: poolPort, label: 'p' }]), PROXY_STATS_PORT: String(statsPort), DATA_DIR: dir }, stdio: 'ignore' });
-  t.after(() => { proxy.kill(); pool.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    const gone = proxy.exitCode != null ? null : new Promise((r) => proxy.once('exit', r));
+    proxy.kill(); pool.close(); await gone;
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
   await waitFor(() => getJson(`http://127.0.0.1:${statsPort}/stats`));
   for (const params of [[], ['bitaxe/BM1370/v2.15.4']]) {
     const s = net.connect(listen, '127.0.0.1');
@@ -423,7 +431,11 @@ test('dificuldade local (porta ligada): minerador recebe a dificuldade local e o
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-'));
   const proxy = spawn(process.execPath, [path.join(__dirname, '../src/proxy.js')], {
     env: { ...process.env, PROXY_ROUTES: JSON.stringify([{ listen, host: '127.0.0.1', port: poolPort, label: 'ck' }]), PROXY_LOCAL_DIFF: String(listen), PROXY_LOCAL_DIFF_START: '1e-15', PROXY_STATS_PORT: String(statsPort), DATA_DIR: dir }, stdio: 'ignore' });
-  t.after(() => { proxy.kill(); pool.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    const gone = proxy.exitCode != null ? null : new Promise((r) => proxy.once('exit', r));
+    proxy.kill(); pool.close(); await gone;
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
   await waitFor(() => getJson(`http://127.0.0.1:${statsPort}/stats`));
   const s = net.connect(listen, '127.0.0.1');
   const answers = {};
@@ -464,7 +476,11 @@ test('dificuldade local: share que bate a dificuldade da pool segue para a pool'
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-'));
   const proxy = spawn(process.execPath, [path.join(__dirname, '../src/proxy.js')], {
     env: { ...process.env, PROXY_ROUTES: JSON.stringify([{ listen, host: '127.0.0.1', port: poolPort, label: 'ck' }]), PROXY_LOCAL_DIFF: String(listen), PROXY_LOCAL_DIFF_START: '1e-15', PROXY_STATS_PORT: String(statsPort), DATA_DIR: dir }, stdio: 'ignore' });
-  t.after(() => { proxy.kill(); pool.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    const gone = proxy.exitCode != null ? null : new Promise((r) => proxy.once('exit', r));
+    proxy.kill(); pool.close(); await gone;
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
   await waitFor(() => getJson(`http://127.0.0.1:${statsPort}/stats`));
   const s = net.connect(listen, '127.0.0.1');
   const answers = {};
@@ -508,7 +524,11 @@ test('corrida pelo /stats/race: largada, shares contam por worker e o primeiro a
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-'));
   const proxy = spawn(process.execPath, [path.join(__dirname, '../src/proxy.js')], {
     env: { ...process.env, PROXY_ROUTES: JSON.stringify([{ listen, host: '127.0.0.1', port: poolPort, label: 'ck' }]), PROXY_STATS_PORT: String(statsPort), DATA_DIR: dir }, stdio: 'ignore' });
-  t.after(() => { proxy.kill(); pool.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => {
+    const gone = proxy.exitCode != null ? null : new Promise((r) => proxy.once('exit', r));
+    proxy.kill(); pool.close(); await gone;
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
   await waitFor(() => getJson(`http://127.0.0.1:${statsPort}/stats`));
   const miner = async (name) => {
     const s = net.connect(listen, '127.0.0.1');
