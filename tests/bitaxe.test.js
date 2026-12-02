@@ -111,14 +111,18 @@ test('MQTT: sensores por Bitaxe no discovery e no estado', () => {
   assert.match(p.value_template, /value_json\.bitaxes\.bitaxe1\.temp/);
   const d = bx.normalize(fx('2.14'));
   const st = mqtt.statePayload({ farm: {}, bitaxes: [{ name: 'bitaxe1', fresh: true, data: d }, { name: 'bitaxe2', fresh: false, data: null }] });
-  assert.deepStrictEqual(st.bitaxes.bitaxe1, { hashrate: 1188400000000, temp: 61.5, power: 17.8, fan: 55, online: 'ON',
-    alert_offline: 'OFF', alert_hot: 'OFF', alert_vrhot: 'OFF', alert_lowhash: 'OFF', alert_fallback: 'OFF', alert_fault: 'OFF' });
+  assert.deepStrictEqual(st.bitaxes.bitaxe1, { hashrate: 1188400000000, temp: 61.5, power: 17.8, voltage: 5.1, fan: 55, online: 'ON',
+    alert_offline: 'OFF', alert_hot: 'OFF', alert_vrhot: 'OFF', alert_lowhash: 'OFF', alert_lowvolt: 'OFF', alert_domain: 'OFF', alert_fallback: 'OFF', alert_fault: 'OFF' });
   const hot = mqtt.statePayload({ farm: {}, bitaxes: [{ name: 'bitaxe1', fresh: true, data: d, alerts: { hot: { tempC: 70, max: 68 } } }] });
   assert.strictEqual(hot.bitaxes.bitaxe1.alert_hot, 'ON');
   const bin = cfgs.find((c) => c.topic === 'homeassistant/binary_sensor/homeminerproxy/bitaxe_bitaxe1_hot/config');
   assert.strictEqual(JSON.parse(bin.payload).device_class, 'heat');
   assert.strictEqual(JSON.parse(bin.payload).name, 'bitaxe1 chip quente');
+  assert.ok(cfgs.find((c) => c.topic === 'homeassistant/sensor/homeminerproxy/bitaxe_bitaxe1_voltage/config'));
+  assert.ok(cfgs.find((c) => c.topic === 'homeassistant/binary_sensor/homeminerproxy/bitaxe_bitaxe1_lowvolt/config'));
+  assert.ok(cfgs.find((c) => c.topic === 'homeassistant/binary_sensor/homeminerproxy/bitaxe_bitaxe1_domain/config'));
   assert.strictEqual(st.bitaxes.bitaxe2.online, 'OFF');
+  assert.strictEqual(st.bitaxes.bitaxe2.voltage, null);
   assert.strictEqual(mqtt.statePayload({ farm: {} }).bitaxes, undefined);
 });
 
@@ -408,4 +412,111 @@ test('NMMiner: info, miningSettings, restart HTTP, poolPatch/poolMatches e alert
   const tg = require('../src/telegram');
   const status = tg.statusText({ farm: { hasData: true, hashrate: 1.04e6, workers: [], shares: { today: 5 } }, bitaxes: [{ name: 'nmminer', fresh: true, data: infoRes.data }] }, { lang: 'pt' });
   assert.match(status, /🟧 <b>nmminer<\/b> · 1,04 MH\/s/);
+});
+
+test('normaliza domínios ASIC (single e multi-ASIC), erro% e tensão nominal; ausentes = null', () => {
+  assert.strictEqual(bx.normalize(fx('2.14')).domains, null);
+  assert.strictEqual(bx.normalize(fx('2.14')).nominalVolts, 5);
+  assert.strictEqual(bx.normalize(fx('2.14')).errorPct, null);
+  assert.strictEqual(bx.normalize(fx('2.15')).domains, null);
+  assert.strictEqual(bx.normalize(require('./fixtures/nmminer-2.0.04.json')).domains, null);
+
+  const single = bx.normalize({
+    ...fx('2.15'),
+    nominalVoltage: 5,
+    errorPercentage: 7.05,
+    hashrateMonitor: { asics: [{ total: 639.7, errorCount: 2276292, domains: [0, 193.17, 210.36, 236.13] }] },
+  });
+  assert.deepStrictEqual(single.domains, [0, 193.17e9, 210.36e9, 236.13e9]);
+  assert.strictEqual(single.errorPct, 7.05);
+  assert.strictEqual(single.nominalVolts, 5);
+
+  const multi = bx.normalize({
+    ...fx('2.15'),
+    nominalVoltage: 12,
+    hashrateMonitor: { asics: [{ domains: [200, 210] }, { domains: [0, 220] }] },
+  });
+  assert.deepStrictEqual(multi.domains, [200e9, 210e9, 0, 220e9]);
+  assert.strictEqual(multi.nominalVolts, 12);
+});
+
+test('alertas: tensão de entrada baixa (lowvolt) em placas 5V e 12V, com 2 leituras seguidas', () => {
+  // 5 V: 4,74 V (< 4,75 V) dispara na 2ª leitura e limpa em 4,85 V
+  let s = bx.evaluate(null, read({ volts: 4.74, nominalVolts: 5 }), {}, 0);
+  assert.ok(!s.active.lowvolt);
+  s = bx.evaluate(s, read({ volts: 4.74, nominalVolts: 5 }), {}, 30e3);
+  assert.deepStrictEqual(s.active.lowvolt, { volts: 4.74, min: 4.75, nominal: 5 });
+  s = bx.evaluate(s, read({ volts: 4.85, nominalVolts: 5 }), {}, 60e3);
+  assert.ok(!s.active.lowvolt);
+
+  // 12 V: 11,8 V não dispara; 11,3 V (< 11,4 V) dispara na 2ª leitura
+  let s12 = bx.evaluate(null, read({ volts: 11.8, nominalVolts: 12 }), {}, 0);
+  s12 = bx.evaluate(s12, read({ volts: 11.8, nominalVolts: 12 }), {}, 30e3);
+  assert.ok(!s12.active.lowvolt);
+  s12 = bx.evaluate(s12, read({ volts: 11.3, nominalVolts: 12 }), {}, 60e3);
+  assert.ok(!s12.active.lowvolt);
+  s12 = bx.evaluate(s12, read({ volts: 11.3, nominalVolts: 12 }), {}, 90e3);
+  assert.deepStrictEqual(s12.active.lowvolt, { volts: 11.3, min: 11.4, nominal: 12 });
+
+  // sem nominalVoltage: infere 5 V (< 9) ou 12 V (>= 9)
+  let inf = bx.evaluate(null, read({ volts: 4.7, nominalVolts: null }), {}, 0);
+  inf = bx.evaluate(inf, read({ volts: 4.7, nominalVolts: null }), {}, 30e3);
+  assert.deepStrictEqual(inf.active.lowvolt, { volts: 4.7, min: 4.75, nominal: 5 });
+
+  // volts null ou 0: sem falso positivo
+  let z = bx.evaluate(null, read({ volts: null, nominalVolts: 5 }), {}, 0);
+  z = bx.evaluate(z, read({ volts: 0, nominalVolts: 5 }), {}, 30e3);
+  assert.ok(!z.active.lowvolt);
+});
+
+test('alertas: domínio ASIC zerado (domain) com 2 leituras, pós-aquecimento e sem pausa', () => {
+  const dead = { domains: [0, 193e9, 210e9, 236e9], uptimeS: 300, paused: false };
+  let s = bx.evaluate(null, read(dead), {}, 0);
+  assert.ok(!s.active.domain);
+  s = bx.evaluate(s, read(dead), {}, 30e3);
+  assert.deepStrictEqual(s.active.domain, { dead: 1, total: 4 });
+  s = bx.evaluate(s, read({ ...dead, domains: [200e9, 193e9, 210e9, 236e9] }), {}, 60e3);
+  assert.ok(!s.active.domain);
+
+  // suprimido durante os primeiros 120 s de boot
+  let w = bx.evaluate(null, read({ ...dead, uptimeS: 60 }), {}, 0);
+  w = bx.evaluate(w, read({ ...dead, uptimeS: 119 }), {}, 30e3);
+  assert.ok(!w.active.domain);
+
+  // suprimido quando pausado
+  let p = bx.evaluate(null, read({ ...dead, paused: true }), {}, 0);
+  p = bx.evaluate(p, read({ ...dead, paused: true }), {}, 30e3);
+  assert.ok(!p.active.domain);
+
+  // domains null: sem falso positivo
+  let n = bx.evaluate(null, read({ domains: null, uptimeS: 300 }), {}, 0);
+  n = bx.evaluate(n, read({ domains: null, uptimeS: 300 }), {}, 30e3);
+  assert.ok(!n.active.domain);
+});
+
+test('Telegram: avisa lowvolt e domain ao iniciar e ao normalizar em PT e EN, respeitando ALARM_IGNORE', () => {
+  const tg = require('../src/telegram');
+  const snap = (alerts, volts = 4.74) => tg.digest({
+    farm: { hasData: true, workers: [] },
+    bitaxes: [{ name: 'bitaxe1', worker: 'bitaxe1', alerts, reboots: 0, blocks: 0, data: { tempC: 59.5, volts, hashRate10m: 610e9 } }],
+  });
+  const onPt = tg.diffEvents(snap({}), snap({ lowvolt: { volts: 4.74, min: 4.75 }, domain: { dead: 1, total: 4 } }), { lang: 'pt' });
+  assert.deepStrictEqual(onPt.map((e) => e.type), ['bitaxe_lowvolt', 'bitaxe_domain']);
+  assert.match(onPt[0].text, /tensão de entrada baixa.*4,74 V.*mínimo 4,75 V/);
+  assert.match(onPt[1].text, /1 de 4.*domínios ASIC em 0 H\/s/);
+
+  const offPt = tg.diffEvents(snap({ lowvolt: { volts: 4.74, min: 4.75 }, domain: { dead: 1, total: 4 } }), snap({}, 4.82), { lang: 'pt' });
+  assert.deepStrictEqual(offPt.map((e) => e.type), ['bitaxe_lowvolt_ok', 'bitaxe_domain_ok']);
+  assert.match(offPt[0].text, /4,82 V/);
+  assert.match(offPt[1].text, /todos os domínios ASIC ativos de novo/);
+
+  const onEn = tg.diffEvents(snap({}), snap({ lowvolt: { volts: 4.74, min: 4.75 }, domain: { dead: 1, total: 4 } }), { lang: 'en' });
+  assert.match(onEn[0].text, /low input voltage.*4\.74 V.*min 4\.75 V/);
+  assert.match(onEn[1].text, /1 of 4.*ASIC domains at 0 H\/s/);
+
+  const offEn = tg.diffEvents(snap({ lowvolt: { volts: 4.74, min: 4.75 }, domain: { dead: 1, total: 4 } }), snap({}, 4.82), { lang: 'en' });
+  assert.match(offEn[0].text, /4\.82 V/);
+  assert.match(offEn[1].text, /all ASIC domains active again/);
+
+  assert.deepStrictEqual(tg.diffEvents(snap({}), snap({ lowvolt: { volts: 4.74, min: 4.75 }, domain: { dead: 1, total: 4 } }), { lang: 'pt', ignore: ['bitaxe1'] }), []);
 });
