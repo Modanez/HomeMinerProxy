@@ -37,6 +37,8 @@ const STRINGS = {
       hot: (n, a) => `🌡️ <b>${n}</b>: chip a <b>${a.t}</b> (limite ${a.max})`,
       vrhot: (n, a) => `🌡️ <b>${n}</b>: regulador de tensão a <b>${a.t}</b> (limite ${a.max})`,
       lowhash: (n, a) => `📉 <b>${n}</b>: hashrate em <b>${a.hr}</b>, ${a.pct}% do esperado (${a.exp}), há 10 min`,
+      lowvolt: (n, a) => `⚡ <b>${n}</b>: tensão de entrada baixa (<b>${a.v} V</b>, mínimo ${a.min} V). Confira a fonte.`,
+      domain: (n, a) => `🧩 <b>${n}</b>: <b>${a.dead} de ${a.total}</b> domínios ASIC em 0 H/s. Reinicie o Bitaxe e confira a fonte/tensão.`,
       fallback: (n, a) => `🔀 <b>${n}</b> está na pool reserva (${a.url})`,
       fault: (n, a) => `⚠️ <b>${n}</b>: ${a.what}`,
     },
@@ -45,6 +47,8 @@ const STRINGS = {
       hot: (n, a) => `✅ <b>${n}</b>: chip de volta a ${a.t}`,
       vrhot: (n, a) => `✅ <b>${n}</b>: regulador de volta a ${a.t}`,
       lowhash: (n, a) => `✅ <b>${n}</b>: hashrate normal de novo (${a.hr})`,
+      lowvolt: (n, a) => `✅ <b>${n}</b>: tensão de entrada normal de novo (${a.v} V)`,
+      domain: (n) => `✅ <b>${n}</b>: todos os domínios ASIC ativos de novo`,
       fallback: (n) => `✅ <b>${n}</b> voltou para a pool principal`,
       fault: (n) => `✅ <b>${n}</b>: sem falhas`,
     },
@@ -125,6 +129,8 @@ const STRINGS = {
       hot: (n, a) => `🌡️ <b>${n}</b>: chip at <b>${a.t}</b> (limit ${a.max})`,
       vrhot: (n, a) => `🌡️ <b>${n}</b>: voltage regulator at <b>${a.t}</b> (limit ${a.max})`,
       lowhash: (n, a) => `📉 <b>${n}</b>: hashrate at <b>${a.hr}</b>, ${a.pct}% of expected (${a.exp}), for 10 min`,
+      lowvolt: (n, a) => `⚡ <b>${n}</b>: low input voltage (<b>${a.v} V</b>, min ${a.min} V). Check the power supply.`,
+      domain: (n, a) => `🧩 <b>${n}</b>: <b>${a.dead} of ${a.total}</b> ASIC domains at 0 H/s. Restart the Bitaxe and check power/voltage.`,
       fallback: (n, a) => `🔀 <b>${n}</b> is on the backup pool (${a.url})`,
       fault: (n, a) => `⚠️ <b>${n}</b>: ${a.what}`,
     },
@@ -133,6 +139,8 @@ const STRINGS = {
       hot: (n, a) => `✅ <b>${n}</b>: chip back to ${a.t}`,
       vrhot: (n, a) => `✅ <b>${n}</b>: regulator back to ${a.t}`,
       lowhash: (n, a) => `✅ <b>${n}</b>: hashrate back to normal (${a.hr})`,
+      lowvolt: (n, a) => `✅ <b>${n}</b>: input voltage back to normal (${a.v} V)`,
+      domain: (n) => `✅ <b>${n}</b>: all ASIC domains active again`,
       fallback: (n) => `✅ <b>${n}</b> is back on the main pool`,
       fault: (n) => `✅ <b>${n}</b>: no faults`,
     },
@@ -241,7 +249,7 @@ function digest(snap) {
     plugReboots: plugs.reduce((s, p) => s + (Number(p && p.rebootCount) || 0), 0),
     plugWorker: lastRb.worker || lastRb.name || '',
     bitaxes: (snap.bitaxes || []).map((b) => ({ name: b.name, worker: b.worker, alerts: b.alerts || {}, reboots: b.reboots || 0, lastReset: b.lastReset || null, blocks: b.blocks || 0,
-      tempC: b.data && b.data.tempC, vrTempC: b.data && b.data.vrTempC, hashRate: b.data && (b.data.hashRate10m || b.data.hashRate) })),
+      tempC: b.data && b.data.tempC, vrTempC: b.data && b.data.vrTempC, volts: b.data && b.data.volts, hashRate: b.data && (b.data.hashRate10m || b.data.hashRate) })),
   };
 }
 
@@ -295,17 +303,19 @@ function diffEvents(prev, cur, opts = {}) {
     if (b.blocks > p.blocks) out.push({ type: 'block', text: T.bxBlock(escHtml(b.name)) });
     if (ignore.includes(b.name) || ignore.includes(b.worker)) continue;
     const n = escHtml(b.name);
-    for (const k of ['offline', 'hot', 'vrhot', 'lowhash', 'fallback', 'fault']) {
+    for (const k of ['offline', 'hot', 'vrhot', 'lowhash', 'lowvolt', 'domain', 'fallback', 'fault']) {
       const a = b.alerts[k], was = p.alerts[k];
       if (a && !was) {
         const v = k === 'hot' || k === 'vrhot' ? { t: fm.temp(a.tempC, 1), max: fm.temp(a.max, 0) }
           : k === 'lowhash' ? { hr: fm.hashrate(a.hashRate), exp: fm.hashrate(a.expected), pct: a.pct }
+          : k === 'lowvolt' ? { v: fm.num(a.volts, 2), min: fm.num(a.min, 2) }
+          : k === 'domain' ? { dead: a.dead, total: a.total }
           : k === 'fallback' ? { url: escHtml([a.url, a.port].filter(Boolean).join(':') || '–') }
           : k === 'fault' ? { what: ['power', 'hardware', 'overheat'].filter((x) => a[x]).map((x) => T.bxFault[x]).join(' · ') } : {};
         out.push({ type: 'bitaxe_' + k, text: T.bxOn[k](n, v) });
       } else if (!a && was) {
         const t = k === 'vrhot' ? b.vrTempC : b.tempC;
-        out.push({ type: 'bitaxe_' + k + '_ok', text: T.bxOff[k](n, { t: t != null ? fm.temp(t, 1) : '–', hr: fm.hashrate(b.hashRate) }) });
+        out.push({ type: 'bitaxe_' + k + '_ok', text: T.bxOff[k](n, { t: t != null ? fm.temp(t, 1) : '–', hr: fm.hashrate(b.hashRate), v: b.volts != null ? fm.num(b.volts, 2) : '–' }) });
       }
     }
     if (b.reboots > p.reboots && !b.alerts.offline) out.push({ type: 'bitaxe_reboot', text: T.bxReboot(n, escHtml(b.lastReset || '')) });

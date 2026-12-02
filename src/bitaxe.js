@@ -67,6 +67,19 @@ function parseDiff(v) {
   return Number(m[1]) * mult;
 }
 const ghs = (v) => { const n = num(v); return n != null ? n * 1e9 : null; };
+function parseDomains(j) {
+  const asics = j && j.hashrateMonitor && j.hashrateMonitor.asics;
+  if (!Array.isArray(asics) || !asics.length) return null;
+  const out = [];
+  for (const a of asics) {
+    if (!a || !Array.isArray(a.domains)) continue;
+    for (const v of a.domains) {
+      const h = ghs(v);
+      if (h != null) out.push(h);
+    }
+  }
+  return out.length ? out : null;
+}
 
 // Separa "[proto://]host[:porta]" de pools do NMMiner ("192.168.0.10:3335", "stratum+tcp://...", ou "N/A:0" no boot)
 function splitPoolUrl(u) {
@@ -121,10 +134,13 @@ function normalizeNMMiner(j) {
     vrTempC: num(temps.vcore) || null,
     watts: null,
     volts: null,
+    nominalVolts: null,
     amps: null,
     jth: null,
     freqMhz: null,
     coreMv: null,
+    domains: null,
+    errorPct: null,
     fanPct: null,
     fanRpm: null,
     autoFan: null,
@@ -171,10 +187,13 @@ function normalize(j) {
     vrTempC: num(j.vrTemp) || null,   // 0 = placa sem sensor no regulador
     watts: power,
     volts: num(j.voltage) != null ? num(j.voltage) / 1000 : null,
+    nominalVolts: num(j.nominalVoltage),
     amps: num(j.current) != null ? num(j.current) / 1000 : null,
     jth: power && hashRate ? power / (hashRate / 1e12) : null,
     freqMhz: num(j.frequency),
     coreMv: num(j.coreVoltageActual) ?? num(j.coreVoltage),
+    domains: parseDomains(j),
+    errorPct: num(j.errorPercentage),
     fanPct: num(j.fanspeed),
     fanRpm: num(j.fanrpm),
     autoFan: j.autofanspeed != null ? !!Number(j.autofanspeed) : null,
@@ -332,12 +351,12 @@ async function discover(addresses, { timeoutMs = 1200, concurrency = 32, probe =
 // Avaliados a cada leitura, com folga para não alarmar por um pico: temperatura acima do limite em 2 leituras
 // seguidas, hashrate baixo por 10 min (e não nos primeiros 15 min depois de ligar), sem resposta em 3 leituras.
 // Também conta reinícios (o uptime voltou) e blocos achados pelo próprio Bitaxe.
-const LIMITS = { tempMax: 68, vrMax: 95, hashMin: 0.7, lowMs: 10 * 60e3, offlineFails: 3, warmupS: 900 };
-const ALERT_KINDS = ['offline', 'hot', 'vrhot', 'lowhash', 'fallback', 'fault'];
+const LIMITS = { tempMax: 68, vrMax: 95, hashMin: 0.7, lowMs: 10 * 60e3, offlineFails: 3, warmupS: 900, voltMinRatio: 0.95, domainWarmupS: 120 };
+const ALERT_KINDS = ['offline', 'hot', 'vrhot', 'lowhash', 'lowvolt', 'domain', 'fallback', 'fault'];
 
 function evaluate(prev, reading, limits = {}, now = Date.now()) {
   const L = { ...LIMITS, ...Object.fromEntries(Object.entries(limits).filter(([, v]) => v != null && Number.isFinite(v))) };
-  const s = { hotN: 0, vrN: 0, lowSince: null, fails: 0, uptime: null, reboots: 0, lastReset: null, blocks: 0, blockSeen: false, ...(prev || {}) };
+  const s = { hotN: 0, vrN: 0, voltN: 0, domN: 0, lowSince: null, fails: 0, uptime: null, reboots: 0, lastReset: null, blocks: 0, blockSeen: false, ...(prev || {}) };
   const active = {};
   if (!reading || !reading.ok) {
     s.fails++;
@@ -355,6 +374,14 @@ function evaluate(prev, reading, limits = {}, now = Date.now()) {
   const low = !d.paused && !warming && d.expected > 0 && hr != null && hr < L.hashMin * d.expected;
   s.lowSince = low ? (s.lowSince != null ? s.lowSince : now) : null;
   if (low && now - s.lowSince >= L.lowMs) active.lowhash = { hashRate: hr, expected: d.expected, pct: Math.round(hr / d.expected * 100) };
+  const nomV = d.nominalVolts > 0 ? d.nominalVolts : (d.volts != null && d.volts >= 9 ? 12 : 5);
+  const voltMin = Number((nomV * L.voltMinRatio).toFixed(2));
+  s.voltN = d.volts != null && d.volts > 0 && d.volts < voltMin ? s.voltN + 1 : 0;
+  if (s.voltN >= 2) active.lowvolt = { volts: Number(d.volts.toFixed(2)), min: voltMin, nominal: nomV };
+  const domWarm = d.uptimeS != null && d.uptimeS < L.domainWarmupS;
+  const deadDom = !d.paused && !domWarm && Array.isArray(d.domains) && d.domains.length ? d.domains.filter((v) => v <= 0).length : 0;
+  s.domN = deadDom > 0 ? s.domN + 1 : 0;
+  if (s.domN >= 2) active.domain = { dead: deadDom, total: d.domains.length };
   if (d.pool && d.pool.fallback) active.fallback = { url: d.pool.url, port: d.pool.port };
   if (d.powerFault || d.hardwareFault || d.overheat) active.fault = { power: !!d.powerFault, hardware: !!d.hardwareFault, overheat: !!d.overheat };
   if (s.uptime != null && d.uptimeS != null && d.uptimeS < s.uptime) {
