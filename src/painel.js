@@ -731,12 +731,14 @@ const TEMP_FILE = '/sys/class/thermal/thermal_zone0/temp';
 let cpuPrev = null;
 
 // ---------------------------------------------------------------- segunda pool (ckpool)
+// Sufixos SI do ckpool, que diferenciam maiúscula de minúscula: um worker parado decai para "5.69m" (mili)
+// e "424u" (micro) H/s, que não podem virar mega. "k" minúsculo continua sendo quilo (o SI não tem outro k).
+const HASHRATE_SUFFIX = { '': 1, k: 1e3, K: 1e3, M: 1e6, G: 1e9, T: 1e12, P: 1e15, E: 1e18, m: 1e-3, u: 1e-6, 'µ': 1e-6, n: 1e-9, p: 1e-12 };
 function parseHashrate(v) {
   if (typeof v === 'number') return v;
-  const m = String(v || '').trim().match(/^([\d.]+)\s*([KMGTPE]?)/i);
+  const m = String(v || '').trim().match(/^([\d.]+)\s*([kKMGTPEmuµnp]?)/);
   if (!m) return 0;
-  const mult = { '': 1, K: 1e3, M: 1e6, G: 1e9, T: 1e12, P: 1e15, E: 1e18 }[m[2].toUpperCase()];
-  return Number(m[1]) * mult;
+  return Number(m[1]) * HASHRATE_SUFFIX[m[2]];
 }
 
 async function tickCkpools() {

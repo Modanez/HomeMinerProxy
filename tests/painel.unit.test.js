@@ -56,6 +56,21 @@ test('parseHashrate: interpreta unidades k, M, G, T, P, E e numéricos', () => {
   assert.strictEqual(painel.parseHashrate(null), 0);
 });
 
+test('parseHashrate: submúltiplos do ckpool (worker parado) não viram mega', () => {
+  // valores reais da pool.nerdminers.org para um NerdMiner parado há ~2 h
+  const near = (a, b) => Math.abs(a - b) < 1e-12;
+  assert.ok(near(painel.parseHashrate('5.69m'), 0.00569));
+  assert.ok(near(painel.parseHashrate('424u'), 0.000424));
+  assert.ok(near(painel.parseHashrate('3µ'), 0.000003));
+  assert.ok(near(painel.parseHashrate('2n'), 2e-9));
+  assert.ok(near(painel.parseHashrate('7p'), 7e-12));
+  assert.strictEqual(painel.parseHashrate('124K'), 124000);
+  assert.strictEqual(painel.parseHashrate('1.5k'), 1500);
+  assert.strictEqual(painel.parseHashrate('442'), 442);
+  // o caso do bug: "311m" (0,311 H/s) era lido como 311 MH/s e passava os workers ativos na ordenação
+  assert.ok(painel.parseHashrate('311m') < painel.parseHashrate('1.05M'));
+});
+
 test('normDiff: normaliza histórico de dificuldade da mempool', () => {
   assert.strictEqual(painel.normDiff(null), null);
   assert.strictEqual(painel.normDiff([]), null);
