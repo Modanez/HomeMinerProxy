@@ -127,6 +127,8 @@ const BX_ALERTS = [
   { id: 'hot', device_class: 'heat', pt: 'chip quente', en: 'chip hot' },
   { id: 'vrhot', device_class: 'heat', pt: 'regulador quente', en: 'regulator hot' },
   { id: 'lowhash', device_class: 'problem', pt: 'hashrate baixo', en: 'low hashrate' },
+  { id: 'lowvolt', device_class: 'problem', pt: 'tensão baixa', en: 'low voltage' },
+  { id: 'domain', device_class: 'problem', pt: 'domínio ASIC parado', en: 'ASIC domain stopped' },
   { id: 'fallback', device_class: 'problem', pt: 'na pool reserva', en: 'on backup pool' },
   { id: 'fault', device_class: 'problem', pt: 'falha', en: 'fault' },
 ];
@@ -134,6 +136,7 @@ const BX_SENSORS = [
   { id: 'hashrate', unit: 'H/s', icon: 'mdi:pickaxe', state_class: 'measurement', pt: 'hashrate', en: 'hashrate' },
   { id: 'temp', unit: '°C', device_class: 'temperature', state_class: 'measurement', pt: 'temperatura do chip', en: 'chip temperature' },
   { id: 'power', unit: 'W', device_class: 'power', state_class: 'measurement', pt: 'consumo', en: 'power' },
+  { id: 'voltage', unit: 'V', device_class: 'voltage', state_class: 'measurement', pt: 'tensão', en: 'voltage' },
   { id: 'fan', unit: '%', icon: 'mdi:fan', state_class: 'measurement', pt: 'fan', en: 'fan' },
 ];
 
@@ -270,8 +273,8 @@ function statePayload(snap) {
       const d = b.fresh && b.data;
       const al = b.alerts || {};
       out.bitaxes[bxSlug(b.name)] = {
-        ...(d ? { hashrate: Math.round(d.hashRate10m || d.hashRate || 0), temp: d.tempC, power: d.watts != null ? Number(d.watts.toFixed(1)) : null, fan: d.fanPct, online: 'ON' }
-          : { hashrate: null, temp: null, power: null, fan: null, online: 'OFF' }),
+        ...(d ? { hashrate: Math.round(d.hashRate10m || d.hashRate || 0), temp: d.tempC, power: d.watts != null ? Number(d.watts.toFixed(1)) : null, voltage: d.volts != null ? Number(d.volts.toFixed(2)) : null, fan: d.fanPct, online: 'ON' }
+          : { hashrate: null, temp: null, power: null, voltage: null, fan: null, online: 'OFF' }),
         ...Object.fromEntries(BX_ALERTS.map((a) => ['alert_' + a.id, al[a.id] ? 'ON' : 'OFF'])),
       };
     }

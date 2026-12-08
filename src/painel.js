@@ -2085,7 +2085,7 @@ function renderProxyExtras(p) {
   ul.innerHTML = (p.events || []).map((e) => '<li>' + (icon[e.type] || '•') + ' ' + hora(e.at) + ' — ' + esc(e.msg) + '</li>').join('') || '<li>nenhum evento ainda</li>';
 }
 
-const BXT = { noAnswer: 'sem resposta', hash: 'Hashrate (10 min)', of: 'de', expected: 'esperado', chip: 'Chip', vr: 'Regulador', power: 'Consumo', fan: 'Fan', freq: 'Frequência', pool: 'Pool', backup: 'reserva', best: 'Melhor da sessão', up: 'Ligado há', wifi: 'Wi-Fi', paused: 'pausado', overheat: 'superaquecido: o AxeOS baixou a frequência', powerFault: 'falha de energia (confira a fonte)', hwFault: 'falha de hardware', open: '🌐 AxeOS', last: 'última leitura', hot: 'chip quente', vrhot: 'regulador quente', lowhash: 'hashrate baixo', onBackup: 'na pool reserva', reboots: 'reinícios', lastAct: 'Última ação', acts: { restart: 'reiniciar', identify: 'identificar', pause: 'pausar', resume: 'retomar', fan: 'fan', point: 'apontar para o proxy' }, actFail: 'falhou', actions: 'ações ⚙️', restartBtn: '↻ Reiniciar', chHash: 'Hashrate · 24 h', chTemp: 'Chip · 24 h', chWait: 'o gráfico aparece depois de 10 min de leituras', sb: '🏆 Top 20 do Bitaxe', sbBest: 'melhor', sbHint: 'os melhores shares guardados no próprio Bitaxe (scoreboard do AxeOS)' };
+const BXT = { noAnswer: 'sem resposta', hash: 'Hashrate (10 min)', of: 'de', expected: 'esperado', chip: 'Chip', vr: 'Regulador', power: 'Consumo', fan: 'Fan', freq: 'Frequência', pool: 'Pool', backup: 'reserva', best: 'Melhor da sessão', up: 'Ligado há', wifi: 'Wi-Fi', paused: 'pausado', overheat: 'superaquecido: o AxeOS baixou a frequência', powerFault: 'falha de energia (confira a fonte)', hwFault: 'falha de hardware', open: '🌐 AxeOS', last: 'última leitura', hot: 'chip quente', vrhot: 'regulador quente', lowhash: 'hashrate baixo', lowvolt: 'tensão baixa', domain: 'domínio ASIC parado', domains: 'Domínios ASIC', asicErr: 'Erros ASIC', highErr: 'erros ASIC altos', onBackup: 'na pool reserva', reboots: 'reinícios', lastAct: 'Última ação', acts: { restart: 'reiniciar', identify: 'identificar', pause: 'pausar', resume: 'retomar', fan: 'fan', point: 'apontar para o proxy' }, actFail: 'falhou', actions: 'ações ⚙️', restartBtn: '↻ Reiniciar', chHash: 'Hashrate · 24 h', chTemp: 'Chip · 24 h', chWait: 'o gráfico aparece depois de 10 min de leituras', sb: '🏆 Top 20 do Bitaxe', sbBest: 'melhor', sbHint: 'os melhores shares guardados no próprio Bitaxe (scoreboard do AxeOS)' };
 // Gráficos de 24 h do Bitaxe: dois pequenos lado a lado (hashrate e chip), cada um com o seu eixo, nunca dois eixos no mesmo
 const BXCH = {};   // id do gráfico → pontos, para o tooltip
 function bxChart(id, title, pts, fmt) {
@@ -2149,15 +2149,22 @@ function renderBitaxes(j) {
     if (!d) return '<div class="bx">' + head + '</div>';
     const hr = d.hashRate10m || d.hashRate;
     const al = b.alerts || {};
-    const warn = [al.hot && BXT.hot, al.vrhot && BXT.vrhot, al.lowhash && BXT.lowhash + ' (' + al.lowhash.pct + '%)', al.fallback && BXT.onBackup,
+    const warn = [al.hot && BXT.hot, al.vrhot && BXT.vrhot, al.lowhash && BXT.lowhash + ' (' + al.lowhash.pct + '%)',
+      al.lowvolt && BXT.lowvolt + ' (' + nf(al.lowvolt.volts, 2) + ' V)',
+      al.domain && BXT.domain + ' (' + al.domain.dead + '/' + al.domain.total + ')',
+      d.errorPct != null && d.errorPct >= 5 && BXT.highErr + ' (' + nf(d.errorPct, 2) + '%)',
+      al.fallback && BXT.onBackup,
       d.paused && BXT.paused, d.overheat && BXT.overheat, d.powerFault && BXT.powerFault, d.hardwareFault && BXT.hwFault].filter(Boolean);
+    const domDead = Array.isArray(d.domains) ? d.domains.filter((v) => v <= 0).length : 0;
     return '<div class="bx">' + head + '<div class="bxg">' +
       st(BXT.hash, fmtHash(hr) + (d.expected ? ' <span>' + BXT.of + ' ' + fmtHash(d.expected) + ' ' + BXT.expected + '</span>' : '')) +
       (d.tempC != null || !nm ? st(BXT.chip, d.tempC != null ? '<b class="' + bxTemp(d.tempC) + '">' + tmp(d.tempC, 1) + '</b>' : '–') : '') +
       (d.vrTempC != null ? st(BXT.vr, tmp(d.vrTempC, 1)) : '') +
-      (d.watts != null || d.jth || !nm ? st(BXT.power, (d.watts != null ? nf(d.watts, 1) + ' W' : '–') + (d.jth ? ' · ' + nf(d.jth, 1) + ' J/TH' : '')) : '') +
+      (d.watts != null || d.jth || d.volts != null || !nm ? st(BXT.power, (d.watts != null ? nf(d.watts, 1) + ' W' : '–') + (d.jth ? ' · ' + nf(d.jth, 1) + ' J/TH' : '') + (d.volts != null ? ' <span' + (al.lowvolt ? ' class="hot"' : '') + '>' + nf(d.volts, 2) + ' V</span>' : '')) : '') +
       (d.fanPct != null || d.fanRpm || !nm ? st(BXT.fan, (d.fanPct != null ? nf(d.fanPct) + '%' : '–') + (d.fanRpm ? ' · ' + nf(d.fanRpm) + ' RPM' : '')) : '') +
       (d.freqMhz != null || d.coreMv || !nm ? st(BXT.freq, (d.freqMhz != null ? nf(d.freqMhz) + ' MHz' : '–') + (d.coreMv ? ' · ' + nf(d.coreMv) + ' mV' : '')) : '') +
+      (d.domains && d.domains.length ? st(BXT.domains, '<b' + (domDead ? ' class="hot"' : '') + '>' + (d.domains.length - domDead) + '/' + d.domains.length + '</b><span>' + d.domains.map((v) => (v <= 0 ? '<b class="hot">0</b>' : fmtHash(v))).join(' · ') + '</span>') : '') +
+      (d.errorPct != null ? st(BXT.asicErr, '<b class="' + (d.errorPct >= 5 ? 'hot' : d.errorPct >= 2 ? 'warm' : '') + '">' + nf(d.errorPct, 2) + '%</b>') : '') +
       st(BXT.pool, esc((d.pool.url || '–') + (d.pool.port ? ':' + d.pool.port : '')) + (d.pool.fallback ? ' <b class="warm">(' + BXT.backup + ')</b>' : '')) +
       st(BXT.best, d.bestSessionDiff != null ? nf(d.bestSessionDiff, 0) : '–') +
       st(BXT.up, d.uptimeS != null ? dur(d.uptimeS * 1000) : '–') +
