@@ -64,3 +64,14 @@ test('corrida: tempo limite encerra e quem terminou fica na frente; cancelar nã
   R.start(back, { workers: ['a', 'b'], goal: 5 }, 20);
   assert.strictEqual(back.race.id, 3, 'numeração continua');
 });
+
+test('corrida média de dificuldade: vence a maior média simples da dificuldade dos shares', () => {
+  const s = R.create();
+  R.start(s, { workers: ['orangeone', 'blackone'], goal: 2, mode: 'avgDiff' }, 0);
+  R.note(s, 'orangeone', 1, 3000, 2000); R.note(s, 'orangeone', 2, 3000, 2000);   // média 3.000, sorte 1,5×
+  R.note(s, 'blackone', 3, 2000, 2000); R.note(s, 'blackone', 4, 10000, 2000);    // média 6.000, sorte geométrica ≈2,2×
+  const snap = R.snapshot(s, 5);
+  assert.strictEqual(snap.race.winner, 'blackone');
+  assert.strictEqual(snap.race.ranking[0].avgDiff, 6000);
+  assert.strictEqual(snap.history[0].ranking[1].avgDiff, 3000);
+});
