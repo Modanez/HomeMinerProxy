@@ -56,6 +56,21 @@ test('parseHashrate: interpreta unidades k, M, G, T, P, E e numéricos', () => {
   assert.strictEqual(painel.parseHashrate(null), 0);
 });
 
+test('parseHashrate: submúltiplos do ckpool (worker parado) não viram mega', () => {
+  // valores reais da pool.nerdminers.org para um NerdMiner parado há ~2 h
+  const near = (a, b) => Math.abs(a - b) < 1e-12;
+  assert.ok(near(painel.parseHashrate('5.69m'), 0.00569));
+  assert.ok(near(painel.parseHashrate('424u'), 0.000424));
+  assert.ok(near(painel.parseHashrate('3µ'), 0.000003));
+  assert.ok(near(painel.parseHashrate('2n'), 2e-9));
+  assert.ok(near(painel.parseHashrate('7p'), 7e-12));
+  assert.strictEqual(painel.parseHashrate('124K'), 124000);
+  assert.strictEqual(painel.parseHashrate('1.5k'), 1500);
+  assert.strictEqual(painel.parseHashrate('442'), 442);
+  // o caso do bug: "311m" (0,311 H/s) era lido como 311 MH/s e passava os workers ativos na ordenação
+  assert.ok(painel.parseHashrate('311m') < painel.parseHashrate('1.05M'));
+});
+
 test('normDiff: normaliza histórico de dificuldade da mempool', () => {
   assert.strictEqual(painel.normDiff(null), null);
   assert.strictEqual(painel.normDiff([]), null);
@@ -118,6 +133,42 @@ test('workersView, farmHashrate, topRecord, addRecord e rememberWorkers', () => 
     assert.ok(typeof painel.farmHashrate(view) === 'number');
   } finally {
     process.env.DATA_DIR = oldDataDir;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ckpool: worker parado mantém o último hashrate e vira "parado", não "sem share recente" para sempre', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'painel-ck-'));
+  const oldDataDir = process.env.DATA_DIR, oldCkpoolUrls = process.env.CKPOOL_URLS;
+  process.env.DATA_DIR = dir;
+  const now = Math.floor(Date.now() / 1000);
+  // formato real da pool.nerdminers.org: um ativo e um parado há 6 h com as médias decaindo
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ worker: [
+      { workername: 'bc1q.ckativo', hashrate5m: '1.74K', hashrate1hr: '1.05M', bestever: 2, lastshare: now - 5 },
+      { workername: 'bc1q.ckparado', hashrate5m: '311m', hashrate1hr: '124K', bestever: 3, lastshare: now - 6 * 3600 },
+      { workername: 'bc1q.cknovo', hashrate5m: '424u', hashrate1hr: '0', bestever: 0, lastshare: now - 3 * 3600 },
+    ] }));
+  });
+  t.after(() => server.close());
+  const port = await new Promise((r) => server.listen(0, '127.0.0.1', () => r(server.address().port)));
+  try {
+    painel.rememberWorkers([{ name: 'ckparado', hashRate: 1.04e6, hrBy: 'proxy', lastSeen: new Date((now - 6 * 3600) * 1000).toISOString() }], 'nerdminers');
+    process.env.CKPOOL_URLS = `http://127.0.0.1:${port}/users/bc1q`;
+    await painel.tickCkpools();
+    const view = painel.workersView();
+    const workerNamed = (name) => view.find((w) => w.name === name);
+    assert.strictEqual(workerNamed('ckativo').hashRate, 1.05e6);
+    assert.strictEqual(workerNamed('ckativo').state, 'ok');
+    // não regrava 124K (média decaída) por cima de 1,04 MH/s; 1 MH/s sem share há 6 h (> 4 shares esperados, ~4,6 h) = parado
+    assert.strictEqual(workerNamed('ckparado').hashRate, 1.04e6);
+    assert.strictEqual(workerNamed('ckparado').state, 'stale');
+    // sem hashrate anterior: fica o da pool (0,000424 H/s, não 424 H/s)
+    assert.ok(workerNamed('cknovo').hashRate < 1);
+  } finally {
+    process.env.DATA_DIR = oldDataDir;
+    if (oldCkpoolUrls === undefined) delete process.env.CKPOOL_URLS; else process.env.CKPOOL_URLS = oldCkpoolUrls;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

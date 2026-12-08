@@ -436,10 +436,11 @@ function rememberWorkers(workers, poolName) {
     // recomeça a cada reconexão: o odroid com recorde de 1.150 voltava com 4,14 e isso virava "recorde novo".
     const top = records.reduce((m, r) => (r.worker === w.name ? Math.max(m, r.value) : m), prevBest);
     if (best > 0 && best > top && !sameShare(best, top)) addRecord(w.name, best);
+    const keepPrevHashRate = w.keepHashRate && Number(prev.hashRate) > 0;   // pool mandou só a média decaída de um parado
     known[w.name] = {
       name: w.name,
-      hashRate: Number(w.hashRate || 0),
-      hrBy: w.hrBy || 'pool',   // quem mediu: 'pool', 'proxy' ou 'nominal'
+      hashRate: keepPrevHashRate ? Number(prev.hashRate) : Number(w.hashRate || 0),
+      hrBy: keepPrevHashRate ? prev.hrBy || 'pool' : w.hrBy || 'pool',   // quem mediu: 'pool', 'proxy' ou 'nominal'
       bestDifficulty: Math.max(best, prevBest),
       lastSeen: w.lastSeen || prev.lastSeen || null,   // sem data = nunca visto minerando
       pool: poolName || prev.pool || null,
@@ -731,12 +732,15 @@ const TEMP_FILE = '/sys/class/thermal/thermal_zone0/temp';
 let cpuPrev = null;
 
 // ---------------------------------------------------------------- segunda pool (ckpool)
+// Sufixos SI do ckpool, que diferenciam maiúscula de minúscula: um worker parado decai para "5.69m" (mili)
+// e "424u" (micro) H/s, que não podem virar mega. "k" minúsculo continua sendo quilo (o SI não tem outro k).
+const HASHRATE_SUFFIX_MULTIPLIER = { '': 1, k: 1e3, K: 1e3, M: 1e6, G: 1e9, T: 1e12, P: 1e15, E: 1e18, m: 1e-3, u: 1e-6, 'µ': 1e-6, n: 1e-9, p: 1e-12 };
 function parseHashrate(v) {
   if (typeof v === 'number') return v;
-  const m = String(v || '').trim().match(/^([\d.]+)\s*([KMGTPE]?)/i);
-  if (!m) return 0;
-  const mult = { '': 1, K: 1e3, M: 1e6, G: 1e9, T: 1e12, P: 1e15, E: 1e18 }[m[2].toUpperCase()];
-  return Number(m[1]) * mult;
+  const numberAndSuffix = String(v || '').trim().match(/^([\d.]+)\s*([kKMGTPEmuµnp]?)/);
+  if (!numberAndSuffix) return 0;
+  const [, number, suffix] = numberAndSuffix;
+  return Number(number) * HASHRATE_SUFFIX_MULTIPLIER[suffix];
 }
 
 async function tickCkpools() {
@@ -754,20 +758,25 @@ async function tickCkpool(url) {
       throw e;
     }
     const now = Date.now();
+    // ativo = mandou share nos últimos 15 min (com vardiff, os shares saem a cada poucos segundos ou minutos)
+    const isActive = (lastSeen) => !!lastSeen && now - new Date(lastSeen).getTime() < 15 * 60e3;
     const ws = (u.worker || []).map((w) => {
       const full = String(w.workername || '');
       const name = full.includes('.') ? full.slice(full.indexOf('.') + 1) : '(sem nome)';
+      const lastSeen = w.lastshare ? new Date(Number(w.lastshare) * 1000).toISOString() : null;
       return {
         name,
         hashRate: Math.max(parseHashrate(w.hashrate1hr), parseHashrate(w.hashrate5m)),   // médias do ckpool aquecem devagar
+        // parado: as médias só decaem (124K, 424u...) e um hashrate minúsculo faria o painel esperar anos por um
+        // share, deixando o worker em "sem share recente" para sempre. Fica o último hashrate de quando minerava.
+        keepHashRate: !isActive(lastSeen),
         bestDifficulty: Number(w.bestever) || 0,
-        lastSeen: w.lastshare ? new Date(Number(w.lastshare) * 1000).toISOString() : null,
+        lastSeen,
       };
     });
     const host = new URL(url).hostname;
     rememberWorkers(ws, host.includes('nerdminers') ? 'nerdminers' : host.includes('ckpool') ? 'ckpool solo' : host);
-    // ativo = mandou share nos últimos 15 min (com vardiff, os shares saem a cada poucos segundos ou minutos)
-    st.active = ws.filter((w) => w.lastSeen && now - new Date(w.lastSeen).getTime() < 15 * 60e3).map((w) => w.name);
+    st.active = ws.filter((w) => isActive(w.lastSeen)).map((w) => w.name);
     st.okAt = now;
     st.error = null;
   } catch (e) {
