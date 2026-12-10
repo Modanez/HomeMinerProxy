@@ -26,6 +26,15 @@ A ideia é transformar a "loteria do bloco" em algo divertido de acompanhar: cad
 As imagens usam dados de demonstração. As telas extras estão em inglês; o painel inteiro também funciona em português.
 </details>
 
+## No Umbrel
+
+Usa umbrelOS? O HomeMinerProxy está numa loja de aplicativos da comunidade — um clique para instalar, sem terminal:
+
+1. umbrelOS → **App Store** → ⋯ (canto superior direito) → **Community App Stores**.
+2. Adicione `https://github.com/Modanez/homeminerproxy-umbrel`.
+3. Instale o **HomeMinerProxy** pela loja e abra: o assistente pede seu endereço Bitcoin, o idioma e um PIN para as configurações.
+4. Aponte seus mineradores para o IP do seu Umbrel, portas 3333–3341 (uma por pool, veja abaixo).
+
 ## Como funciona
 
 ```

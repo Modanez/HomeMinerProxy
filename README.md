@@ -26,6 +26,15 @@ The goal is to turn the "block lottery" into something fun to watch: every share
 The screenshots use demo data.
 </details>
 
+## On Umbrel
+
+Running umbrelOS? HomeMinerProxy is in a community app store — one click to install, no terminal:
+
+1. umbrelOS → **App Store** → ⋯ (top right) → **Community App Stores**.
+2. Add `https://github.com/Modanez/homeminerproxy-umbrel`.
+3. Install **HomeMinerProxy** from the store and open it: the wizard asks for your Bitcoin address, language and a settings PIN.
+4. Point your miners at your Umbrel's IP, ports 3333–3341 (one per pool, see below).
+
 ## How it works
 
 ```
