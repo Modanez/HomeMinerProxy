@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.8.0 — 2026-12-10
+
 ### English
 - **Race: new "Average difficulty" mode.** Each miner mines N shares and the highest plain average of share difficulty wins (one huge share weighs a lot; fair between identical machines like two Bitaxe). The lane shows the average next to luck and the biggest share.
 - **Race page:** pick two or more miners and a goal of accepted shares, and watch them compete share by share (progress bar per miner, latest shares, live ranking). Three ways to decide: **Speed** (first to N shares, fair between identical machines like two Bitaxe), **Average luck** (each mines N shares, best geometric mean of difficulty ÷ requested, fair between different machines) and **Biggest share**. Optional time limit, last 10 races kept, winner in the events, and the race shows up in the kiosk rotation while it runs (and for an hour after). Starting or cancelling only from the home network.
