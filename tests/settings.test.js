@@ -424,3 +424,15 @@ test('testCube, testTelegram, validateBackupData e rotas desconhecidas em settin
   st.handle(mockReq, mockRes, { dataDir: tmp() });
   assert.strictEqual(resStatus, 404);
 });
+
+test('tuya config usa platform.tuya.com e layout .prow em duas linhas', () => {
+  const ptHtml = st.page('pt', true);
+  const enHtml = st.page('en', true);
+  for (const html of [ptHtml, enHtml]) {
+    assert.ok(html.includes('platform.tuya.com'));
+    assert.ok(!html.includes('iot.tuya.com'));
+  }
+  assert.ok(ptHtml.includes('grid-template-areas:"type name id id id" "worker worker wd test del"'));
+  assert.ok(ptHtml.includes('.prow > * { min-width:0; }'));
+  assert.ok(ptHtml.includes('.prow button.ghost { margin:0; padding:6px 9px; font-size:12px; white-space:nowrap; }'));
+});

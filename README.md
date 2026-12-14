@@ -419,7 +419,7 @@ Set `CUBE_IP` in `/etc/mineracao.env` and run `install.sh` again. The scoreboard
 
 If your miner (or a fan while you wait for your Bitaxe) is plugged into a **SmartLife / Tuya** Wi-Fi smart plug with energy monitoring, you can connect it directly on the Settings screen (`/config`) or in `/etc/mineracao.env`:
 
-1. Create a free account at [iot.tuya.com](https://iot.tuya.com) -> **Cloud** -> **Development** -> **Create Cloud Project** (Data Center: **Western America** for Brazil/Americas).
+1. Create a free account at [platform.tuya.com](https://platform.tuya.com) -> **Cloud** -> **Development** -> **Create Cloud Project** (Data Center: **Western America** for Brazil/Americas).
 2. Under **Link Tuya App Account**, scan the QR code with your **SmartLife** app (*Me -> top-right scan icon*) and authorize **IoT Core** in Service API.
 3. Paste `TUYA_CLIENT_ID`, `TUYA_SECRET`, and `TUYA_DEVICE_ID` on `/config` and click **Test plug**.
 4. Choose `TUYA_WORKER`:

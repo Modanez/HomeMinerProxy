@@ -419,7 +419,7 @@ Preencha `CUBE_IP` em `/etc/mineracao.env` e rode o `install.sh` de novo. O plac
 
 Se o seu minerador (ou um ventilador enquanto o Bitaxe não chega) estiver ligado numa tomada inteligente Wi-Fi **SmartLife / Tuya** com medidor de consumo, você pode conectá-la direto pela tela de configurações (`/config`) ou no `/etc/mineracao.env`:
 
-1. Crie uma conta gratuita em [iot.tuya.com](https://iot.tuya.com) -> **Cloud** -> **Development** -> **Create Cloud Project** (Data Center: **Western America** para o Brasil/Américas).
+1. Crie uma conta gratuita em [platform.tuya.com](https://platform.tuya.com) -> **Cloud** -> **Development** -> **Create Cloud Project** (Data Center: **Western America** para o Brasil/Américas).
 2. Em **Link Tuya App Account**, escaneie o QR Code pelo app **SmartLife** (*Eu -> ícone de scanner no topo direito*) e ative a API **IoT Core** em Service API.
 3. Cole `TUYA_CLIENT_ID`, `TUYA_SECRET` e `TUYA_DEVICE_ID` na tela `/config` e clique em **Testar tomada**.
 4. Escolha `TUYA_WORKER`:
