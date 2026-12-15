@@ -587,9 +587,9 @@ const T = {
     MQTT_USER: ['Usuário MQTT', 'Usuário configurado no broker (Mosquitto / Home Assistant). Opcional se o broker aceitar conexão anônima.'],
     MQTT_PASS: ['Senha MQTT', 'Senha do usuário MQTT.'],
     MQTT_TOPIC: ['Prefixo do tópico', 'Padrão: homeminerproxy. Publica homeassistant/sensor/homeminerproxy/... (Auto-Discovery) e <prefixo>/state + <prefixo>/event.'],
-    TUYA_REGION: ['Região Tuya Cloud', 'Américas (us) atende o Brasil. Só mude se sua conta no iot.tuya.com foi criada em outro datacenter (eu, cn, in).'],
-    TUYA_CLIENT_ID: ['Access ID (Client ID)', 'Do seu projeto Cloud em iot.tuya.com (vinculado ao app SmartLife por QR Code). Vazio desliga.'],
-    TUYA_SECRET: ['Access Secret (Client Secret)', 'Chave secreta do projeto em iot.tuya.com.'],
+    TUYA_REGION: ['Região Tuya Cloud', 'Américas (us) atende o Brasil. Só mude se sua conta no platform.tuya.com foi criada em outro datacenter (eu, cn, in).'],
+    TUYA_CLIENT_ID: ['Access ID (Client ID)', 'Do seu projeto Cloud em platform.tuya.com (vinculado ao app SmartLife por QR Code). Vazio desliga.'],
+    TUYA_SECRET: ['Access Secret (Client Secret)', 'Chave secreta do projeto em platform.tuya.com.'],
     TUYA_PLUGS: ['Tomadas', 'Cadastre quantas tomadas quiser. SmartLife/Tuya: pelo Device ID (ID Virtual no app), usando as credenciais da Tuya Cloud acima. Sonoff: pelo IP, com o modo LAN/DIY ligado (sem nuvem e sem credenciais). Em cada uma: qual minerador está ligado nela (ou "Só monitorar") e o watchdog opcional em minutos (mín. 5). A tomada do minerador local (o próprio servidor) não pode ser desligada por aqui.'],
     TUYA_DEVICE_ID: ['Device ID da tomada', 'No app SmartLife: toque na tomada → ícone ✏️ no canto superior → Informações do Dispositivo → ID Virtual.'],
     TUYA_WORKER: ['Aparelho ligado na tomada', 'Se escolher um worker (ex.: bitaxe), os Watts reais da tomada entram no consumo dele. Em "Só monitorar", mostra a leitura no painel sem somar na conta dos mineradores.'],
@@ -701,9 +701,9 @@ const T = {
     MQTT_USER: ['MQTT username', 'Username configured on the broker (Mosquitto / Home Assistant). Optional if anonymous access is allowed.'],
     MQTT_PASS: ['MQTT password', 'Password for the MQTT user.'],
     MQTT_TOPIC: ['Topic prefix', 'Default: homeminerproxy. Publishes homeassistant/sensor/homeminerproxy/... (Auto-Discovery) and <prefix>/state + <prefix>/event.'],
-    TUYA_REGION: ['Tuya Cloud region', 'Americas (us) covers the US and Brazil. Change only if your iot.tuya.com project is in another region (eu, cn, in).'],
-    TUYA_CLIENT_ID: ['Access ID (Client ID)', 'From your Cloud project at iot.tuya.com (linked to the SmartLife app via QR code). Empty turns it off.'],
-    TUYA_SECRET: ['Access Secret (Client Secret)', 'Secret key from your iot.tuya.com project.'],
+    TUYA_REGION: ['Tuya Cloud region', 'Americas (us) covers the US and Brazil. Change only if your platform.tuya.com project is in another region (eu, cn, in).'],
+    TUYA_CLIENT_ID: ['Access ID (Client ID)', 'From your Cloud project at platform.tuya.com (linked to the SmartLife app via QR code). Empty turns it off.'],
+    TUYA_SECRET: ['Access Secret (Client Secret)', 'Secret key from your platform.tuya.com project.'],
     TUYA_PLUGS: ['Plugs', 'Add as many plugs as you want. SmartLife/Tuya: by Device ID (Virtual ID in the app), using the Tuya Cloud credentials above. Sonoff: by IP, with LAN/DIY mode on (no cloud, no credentials). For each one: linked miner (or "Monitor only") and optional watchdog minutes (min 5). The plug of the local miner (the server itself) cannot be turned off from here.'],
     TUYA_DEVICE_ID: ['Plug Device ID', 'In the SmartLife app: tap the plug → ✏️ icon at top right → Device Information → Virtual ID.'],
     TUYA_WORKER: ['Device plugged in', 'If set to a worker (e.g. bitaxe), the plug\'s live Watts are used for that worker. "Monitor only" shows the reading on the dashboard without adding it to the miners\' power bill.'],
@@ -910,11 +910,15 @@ function page(lang, hasPin, theme) {
   .addw .addw-u { width:78px; padding:7px 4px; font-size:13px; }
   .addw button { margin:0; white-space:nowrap; }
   .plist { display:flex; flex-direction:column; gap:8px; margin-top:4px; }
-  .prow { display:grid; grid-template-columns:58px minmax(90px,0.9fr) minmax(200px,1.8fr) minmax(130px,1.1fr) 74px auto auto; gap:6px; align-items:center; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:7px 9px; }
+  /* tomada cadastrada em duas linhas (espelhando .addp) para caber na coluna direita do desktop sem cortar botões */
+  .prow { display:grid; grid-template-columns:56px minmax(0, 1fr) 64px auto auto; grid-template-areas:"type name id id id" "worker worker wd test del"; gap:6px; align-items:center; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:7px 9px; }
+  .prow > * { min-width:0; }
+  .prow > :nth-child(1) { grid-area:type; } .prow > :nth-child(2) { grid-area:name; } .prow > :nth-child(3) { grid-area:id; }
+  .prow > :nth-child(4) { grid-area:worker; } .prow > :nth-child(5) { grid-area:wd; } .prow > :nth-child(6) { grid-area:test; } .prow > :nth-child(7) { grid-area:del; }
   .prow input, .prow select { padding:6px 8px; font-size:13px; }
   .prow .p-id { font-family:ui-monospace, Menlo, monospace; font-size:12px; }
   .prow .p-wd { text-align:right; }
-  .prow button { margin:0; padding:6px 9px; font-size:12px; }
+  .prow button.ghost { margin:0; padding:6px 9px; font-size:12px; white-space:nowrap; }
   .prow .p-type { font-size:11px; color:var(--dim); border:1px solid var(--line); border-radius:6px; padding:3px 5px; text-align:center; }
   /* nova tomada em duas linhas: tipo · apelido · Device ID ou IP / worker · watchdog · adicionar */
   .addw.addp { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr); gap:6px; }
@@ -931,8 +935,6 @@ function page(lang, hasPin, theme) {
   @media (max-width:640px) {
     /* celular: tipo + apelido / Device ID ou IP inteiro / worker + watchdog / testar + remover */
     .prow { grid-template-columns:64px 1fr 1fr 48px; grid-template-areas:"type name name name" "id id id id" "worker worker wd wd" "test test test del"; }
-    .prow > :nth-child(1) { grid-area:type; } .prow > :nth-child(2) { grid-area:name; } .prow > :nth-child(3) { grid-area:id; }
-    .prow > :nth-child(4) { grid-area:worker; } .prow > :nth-child(5) { grid-area:wd; } .prow > :nth-child(6) { grid-area:test; } .prow > :nth-child(7) { grid-area:del; }
     .prow .p-type { align-self:stretch; display:flex; align-items:center; justify-content:center; }
   }
   .bbar { display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; }
