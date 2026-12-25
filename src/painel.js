@@ -57,6 +57,7 @@ let tuyaClient = null;
 const bitaxe = require('./bitaxe');
 const BITAXES = bitaxe.parseList(process.env.BITAXES) || [];
 const BITAXE_MS = Number(process.env.BITAXE_MS || 30e3);
+const TUYA_MS = Number(process.env.TUYA_MS || 300e3);   // tomada Tuya: cada leitura custa chamadas na cota da nuvem (trial ~53,9 mil/mês); 30 s estourava a cota em ~10 dias
 const BITAXE_HIST_MS = Number(process.env.BITAXE_HIST_MS || 5 * 60e3);   // um ponto do gráfico de 24 h a cada 5 min
 const telemetry = new Map();   // nome do worker → { at, tempC, cpuPct, watts } enviado pelo próprio minerador (vale 5 min)
 const cleanPeer = (a) => String(a || '').replace(/^::ffff:/, '');
@@ -3491,7 +3492,7 @@ function start(port = PORT, host = '0.0.0.0') {
       everyTimer(tickCkpools, 120e3);
       everyTimer(tickOcean, 300e3);
       everyTimer(tickProxy, PROXY_MS);
-      if (tuyaClient) everyTimer(tickTuya, 30e3);
+      if (tuyaClient) everyTimer(tickTuya, TUYA_MS);
       if (BITAXES.length) everyTimer(tickBitaxe, BITAXE_MS);
       everyTimer(async () => { alarmOpen(); alarmStatus(); }, 60e3);
       // minerador local opcional (imagens prontas): liga/desliga o serviço conforme a opção LOCAL_MINER
