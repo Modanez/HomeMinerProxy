@@ -235,9 +235,18 @@ function createClient(opts = {}) {
     return first;
   }
 
+  // A confirmação de "online" custa 1 chamada de API por leitura; com polling frequente ela
+  // dobrava o consumo da cota da nuvem. Cache de 10 min por dispositivo: offline confirmado
+  // não entra no cache (a próxima leitura reconfirma e detecta a volta à rede sem atraso).
+  const ONLINE_CACHE_MS = 10 * 60e3;
+  const onlineCheckedAt = new Map();
   async function isOffline(targetId) {
+    const last = onlineCheckedAt.get(targetId) || 0;
+    if (Date.now() - last < ONLINE_CACHE_MS) return false;
     const d = await callOnCurrentBase('GET', `/v1.0/devices/${encodeURIComponent(targetId)}`, null, false);
-    return !!(d && d.ok && d.result && d.result.online === false);
+    const offline = !!(d && d.ok && d.result && d.result.online === false);
+    if (!offline) onlineCheckedAt.set(targetId, Date.now());
+    return offline;
   }
 
   async function getStatus(devId = cfg.deviceId) {
